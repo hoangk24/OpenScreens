@@ -39,6 +39,48 @@ import Testing
     }
 }
 
+@Suite struct IOSReleaseFeedTests {
+    @Test func selectsACompatibleNewerReleaseFromTheConfiguredRepository() throws {
+        let feed = try JSONDecoder().decode(IOSReleaseFeed.self, from: Data("""
+        {
+          "apps": [{
+            "bundleIdentifier": "com.example.openscreens",
+            "versions": [
+              {
+                "version": "2.0.0", "buildVersion": "22", "minOSVersion": "28.0",
+                "downloadURL": "https://github.com/owner/OpenScreens/releases/download/ios-v2.0.0/OpenScreens-unsigned.ipa"
+              },
+              {
+                "version": "1.8.0", "buildVersion": "22", "minOSVersion": "26.0",
+                "downloadURL": "https://github.com/other/OpenScreens/releases/download/ios-v1.8.0/OpenScreens-unsigned.ipa"
+              },
+              {
+                "version": "1.7.1", "buildVersion": "22", "minOSVersion": "26.0",
+                "downloadURL": "https://github.com/owner/OpenScreens/releases/download/ios-v1.7.1/OpenScreens-unsigned.ipa"
+              }
+            ]
+          }]
+        }
+        """.utf8))
+        let installedVersion = try #require(AppVersion("1.7.1"))
+        let installedBuild = try #require(AppVersion("21"))
+        let currentBuild = try #require(AppVersion("22"))
+        let system = try #require(AppVersion("27.2"))
+
+        let update = feed.update(
+            in: "owner/OpenScreens", bundleID: "com.example.openscreens",
+            installedVersion: installedVersion, installedBuild: installedBuild, systemVersion: system)
+        #expect(update?.version == "1.7.1")
+        #expect(update?.buildVersion == "22")
+        #expect(feed.update(
+            in: "owner/OpenScreens", bundleID: "com.example.openscreens",
+            installedVersion: installedVersion, installedBuild: currentBuild, systemVersion: system) == nil)
+        #expect(feed.update(
+            in: "owner/OpenScreens", bundleID: "com.example.other",
+            installedVersion: installedVersion, installedBuild: installedBuild, systemVersion: system) == nil)
+    }
+}
+
 @Suite struct ReleaseNotesTests {
     @Test func paragraphsListsAndHeadingsAreToldApart() {
         let notes = ReleaseNotes(markdown: """

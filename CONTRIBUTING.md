@@ -125,6 +125,11 @@ each release, advance `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`,
 then push a new `ios-v<VERSION>` tag. Keep the bundle ID (default
 `com.hoangk24.openscreens`) and the signing account consistent for updates.
 
+Unsigned CI builds also check the repository's update source when the app
+comes to the foreground. If the iPhone or iPad supports the new version,
+the library offers **Update with SideStore**. SideStore handles signing
+and installation.
+
 For Apple Developer signing, run the workflow from the default branch.
 Choose `ad-hoc` for a signed IPA for registered devices, or `testflight`
 to upload to App Store Connect. Under **Settings › Secrets and variables ›

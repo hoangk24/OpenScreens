@@ -34,6 +34,10 @@ private struct UpdateBannerInset: ViewModifier {
             UpdateBanner()
                 .animation(.snappy, value: model.updates.phase.release?.version)
         }
+        #elseif os(iOS)
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            MobileUpdateBanner(checker: model.mobileUpdates)
+        }
         #else
         content
         #endif

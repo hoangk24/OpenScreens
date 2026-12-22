@@ -33,6 +33,9 @@ public final class AppModel {
     /// Where an update to the app stands. The Mac app gives it something to
     /// update with; on iPhone and iPad it only ever says there is nothing.
     public let updates = UpdateModel()
+    #if os(iOS)
+    let mobileUpdates: MobileUpdateChecker
+    #endif
     /// The releases whose notes have not been shown yet, when the app was
     /// updated since it last ran. Empty the rest of the time.
     public private(set) var whatsNew: [ChangeLog.Entry] = []
@@ -99,6 +102,9 @@ public final class AppModel {
         self.trustedServers = trustedServers
         self.previews = previews
         self.lock = AppLock(startsUnlocked: !settings.requiresAuthentication)
+        #if os(iOS)
+        self.mobileUpdates = MobileUpdateChecker(isIsolated: isIsolated || Self.isDemonstration)
+        #endif
         self.sessions = SessionManager(
             library: library, credentials: credentials, settings: settings,
             sshKeys: sshKeys, knownHosts: knownHosts, trustedServers: trustedServers,

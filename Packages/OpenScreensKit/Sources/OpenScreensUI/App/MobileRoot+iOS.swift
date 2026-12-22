@@ -24,6 +24,11 @@ public struct OpenScreensMobileRoot: View {
             .environment(model)
             .appLock()
             .environment(model)
+            .task(id: scenePhase) {
+                if scenePhase == .active {
+                    await model.mobileUpdates.checkIfNeeded()
+                }
+            }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 switch phase {
                 case .active:

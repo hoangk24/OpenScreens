@@ -48,7 +48,8 @@ jobs:
           xcodebuild build \
             -project OpenScreens.xcodeproj -scheme "OpenScreens iOS" -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-build" \
-            OPENSCREENS_BUNDLE_ID="$bundle_id" CODE_SIGNING_ALLOWED=NO
+            OPENSCREENS_BUNDLE_ID="$bundle_id" OPENSCREENS_IOS_UPDATE_REPOSITORY="$GITHUB_REPOSITORY" \
+            CODE_SIGNING_ALLOWED=NO
 
           mkdir -p "$output/Payload"
           ditto "$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/OpenScreens.app" \
