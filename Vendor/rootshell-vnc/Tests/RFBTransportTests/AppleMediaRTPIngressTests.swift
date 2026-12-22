@@ -214,6 +214,36 @@ final class AppleMediaRTPIngressTests: XCTestCase {
         ])
     }
 
+    func testGapAfterCompleteUnmarkedAppleFrameIsAttributedToNextFrame() {
+        var reorder = makeReorderBuffer()
+        let timestamp: UInt32 = 0x0102_0304
+        let first = rtpPacketWithFrameExtension(
+            sequence: 10, timestamp: timestamp, marker: false,
+            totalPacketsPerFrame: 2, frameSequenceNumber: 23, payload: 1)
+        let last = rtpPacketWithFrameExtension(
+            sequence: 11, timestamp: timestamp, marker: false,
+            totalPacketsPerFrame: 2, frameSequenceNumber: 23, payload: 2)
+        let afterGap = rtpPacketWithFrameExtension(
+            sequence: 13, timestamp: timestamp, marker: false,
+            totalPacketsPerFrame: 3, frameSequenceNumber: 24, payload: 4)
+
+        _ = reorder.insert(packet: first, ssrc: 7, sequence: 10, nowNanos: 0)
+        _ = reorder.insert(packet: last, ssrc: 7, sequence: 11, nowNanos: 1)
+        XCTAssertEqual(reorder.flushExpired(nowNanos: 8).packets, [first, last])
+        _ = reorder.insert(packet: afterGap, ssrc: 7, sequence: 13, nowNanos: 9)
+        let result = reorder.flushExpired(nowNanos: 39)
+
+        XCTAssertEqual(result.packets, [afterGap])
+        XCTAssertEqual(result.gaps, [
+            .init(
+                ssrc: 7,
+                missingPacketCount: 1,
+                frameRTPTimestamp: timestamp,
+                estimatedFramePacketCount: 3,
+                frameSequenceNumber: 24),
+        ])
+    }
+
     func testRetransmittedPacketClosesGapAndReleasesInOrder() {
         var reorder = makeReorderBuffer()
         _ = reorder.insert(packet: packet(10), ssrc: 7, sequence: 10, nowNanos: 0)

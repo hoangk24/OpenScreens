@@ -593,10 +593,11 @@ struct AppleMediaRTPReorderBuffer {
             | UInt32(packet[base + 6]) << 8
             | UInt32(packet[base + 7])
         let mediaControl = appleMediaRTPMediaControlInfo(packet)
+        let packetCount = mediaControl?.totalPacketsPerFrame.flatMap { $0 > 0 ? Int($0) : nil }
         return RTPFrameBoundary(
             timestamp: timestamp,
             marker: packet[base + 1] & 0x80 != 0,
-            expectedPacketCount: mediaControl?.totalPacketsPerFrame.map(Int.init),
+            expectedPacketCount: packetCount,
             sequenceNumber: mediaControl?.frameSequenceNumber)
     }
 
@@ -621,7 +622,11 @@ struct AppleMediaRTPReorderBuffer {
                 ?? state.activeFrameSequenceNumber
         }
         state.activeFrameReceivedPacketCount += 1
-        if boundary.marker {
+        // Apple screen streams can finish a frame without an RTP marker.
+        let reachedPacketCount = state.activeFrameExpectedPacketCount.map {
+            state.activeFrameReceivedPacketCount >= $0
+        } ?? false
+        if boundary.marker || reachedPacketCount {
             state.activeFrameTimestamp = nil
             state.activeFrameReceivedPacketCount = 0
             state.activeFrameExpectedPacketCount = nil
