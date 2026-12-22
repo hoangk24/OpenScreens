@@ -111,6 +111,12 @@ Push to `main` for an unsigned IPA, or choose **Build iOS IPA › Run workflow**
 in the fork's **Actions** tab. Download `OpenScreens-unsigned.ipa` from the
 run's **Artifacts** and sign it with your sideloading app.
 
+To build locally, install Xcode 27.2 or later with the iPhoneOS device
+SDK. Run `scripts/build-ios-ipa.sh Debug` for a faster local build or
+omit `Debug` for a Release build. The script reuses its build directory
+and writes `dist/OpenScreens-unsigned.ipa`. It uses the device SDK
+without a simulator runtime.
+
 For updates through SideStore or AltStore Classic, push a tag named
 `ios-v<VERSION>` matching `MARKETING_VERSION` in `Config/Base.xcconfig`.
 The workflow publishes the IPA and its update source in a **public GitHub
