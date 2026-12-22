@@ -1,3 +1,4 @@
+import Foundation
 import OpenScreensCore
 import SwiftUI
 
@@ -14,6 +15,10 @@ struct TypeTextSheet: View {
     @State private var text = ""
     @State private var pressesReturn = false
     @FocusState private var isFocused: Bool
+
+    #if os(iOS)
+    @AppStorage("typeText.savedTexts") private var savedTextData = Data()
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -34,6 +39,10 @@ struct TypeTextSheet: View {
                                 .allowsHitTesting(false)
                         }
                     }
+
+                #if os(iOS)
+                savedTextMenu
+                #endif
 
                 Toggle("Press Return Afterwards", isOn: $pressesReturn)
 
@@ -71,6 +80,47 @@ struct TypeTextSheet: View {
         .onAppear { isFocused = true }
         .onDisappear { session.requestKeyboardFocus() }
     }
+
+    #if os(iOS)
+    private var savedTexts: [String] {
+        (try? JSONDecoder().decode([String].self, from: savedTextData)) ?? []
+    }
+
+    private var savedTextMenu: some View {
+        Menu {
+            ForEach(savedTexts, id: \.self) { saved in
+                Button(snippetTitle(saved)) { text = saved }
+            }
+            Button("Save Current Text", systemImage: "plus") {
+                updateSavedTexts([text] + savedTexts)
+            }
+            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || savedTexts.contains(text))
+
+            if !savedTexts.isEmpty {
+                Menu("Remove Saved Text", systemImage: "trash") {
+                    ForEach(savedTexts, id: \.self) { saved in
+                        Button(snippetTitle(saved), role: .destructive) {
+                            updateSavedTexts(savedTexts.filter { $0 != saved })
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Saved Text", systemImage: "bookmark")
+        }
+    }
+
+    private func snippetTitle(_ saved: String) -> String {
+        let trimmed = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.prefix(while: { !$0.isNewline }).prefix(80))
+    }
+
+    private func updateSavedTexts(_ texts: [String]) {
+        if let data = try? JSONEncoder().encode(texts) {
+            savedTextData = data
+        }
+    }
+    #endif
 
     private func send() {
         let pending = text
