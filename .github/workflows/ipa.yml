@@ -1,0 +1,125 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ['ios-v*']
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: Distribution method
+        type: choice
+        options:
+          - unsigned
+          - ad-hoc
+          - testflight
+        default: unsigned
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Only the default branch can run the release steps with signing credentials.
+    if: >-
+      github.event_name == 'push' || inputs.distribution == 'unsigned' ||
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    concurrency:
+      group: ios-${{ inputs.distribution == 'testflight' && 'testflight' || github.ref }}
+      cancel-in-progress: false
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IOS_DISTRIBUTION: ${{ inputs.distribution || 'unsigned' }}
+      CONFIGURED_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check Xcode version
+        run: xcodebuild -version
+      - name: Build unsigned IPA
+        if: env.IOS_DISTRIBUTION == 'unsigned'
+        run: |
+          set -euo pipefail
+          bundle_id="${CONFIGURED_BUNDLE_ID:-com.hoangk24.openscreens}"
+          output="$RUNNER_TEMP/ios-ipa"
+          xcodebuild build \
+            -project OpenScreens.xcodeproj -scheme "OpenScreens iOS" -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            OPENSCREENS_BUNDLE_ID="$bundle_id" CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p "$output/Payload"
+          ditto "$RUNNER_TEMP/ios-build/Build/Products/Release-iphoneos/OpenScreens.app" \
+            "$output/Payload/OpenScreens.app"
+          cd "$output"
+          zip -q -r -y OpenScreens-unsigned.ipa Payload
+          unzip -tq OpenScreens-unsigned.ipa
+      - name: Generate SideStore source
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ios-v')
+        run: |
+          output="$RUNNER_TEMP/ios-ipa"
+          python3 scripts/build-ios-source.py "$output/OpenScreens-unsigned.ipa" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          cp docs/images/icon.png "$output/icon.png"
+      - name: Sign and distribute
+        if: env.IOS_DISTRIBUTION != 'unsigned'
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          IOS_EXPORT_PATH: ${{ runner.temp }}/ios-ipa
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          : "${CONFIGURED_BUNDLE_ID:?Set the IOS_BUNDLE_ID repository variable}"
+          : "${IOS_TEAM_ID:?Set the IOS_TEAM_ID repository variable}"
+          : "${APP_STORE_CONNECT_KEY_ID:?Set the APP_STORE_CONNECT_KEY_ID secret}"
+          : "${APP_STORE_CONNECT_ISSUER:?Set the APP_STORE_CONNECT_ISSUER secret}"
+          : "${APP_STORE_CONNECT_KEY_P8:?Set the APP_STORE_CONNECT_KEY_P8 secret}"
+          [[ "$CONFIGURED_BUNDLE_ID" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]
+          [[ "$IOS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$APP_STORE_CONNECT_KEY_ID" =~ ^[A-Z0-9]{10}$ ]]
+
+          umask 077
+          key_dir=$(mktemp -d)
+          trap 'rm -rf "$key_dir"; rm -f Config/Signing.xcconfig' EXIT
+          export APP_STORE_CONNECT_KEY="$key_dir/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          printf '%s\n' "$APP_STORE_CONNECT_KEY_P8" > "$APP_STORE_CONNECT_KEY"
+          unset APP_STORE_CONNECT_KEY_P8
+          printf 'DEVELOPMENT_TEAM = %s\nOPENSCREENS_BUNDLE_ID = %s\n' \
+            "$IOS_TEAM_ID" "$CONFIGURED_BUNDLE_ID" > Config/Signing.xcconfig
+          scripts/release-ios.sh
+      - name: Upload IPA artifact
+        if: env.IOS_DISTRIBUTION != 'testflight'
+        uses: actions/upload-artifact@v6
+        with:
+          name: OpenScreens-iOS-${{ env.IOS_DISTRIBUTION }}
+          path: |
+            ${{ runner.temp }}/ios-ipa/*.ipa
+            ${{ runner.temp }}/ios-ipa/altstore.json
+            ${{ runner.temp }}/ios-ipa/icon.png
+          if-no-files-found: error
+          compression-level: 0
+
+  publish-sidestore:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ios-v')
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: ios-sidestore-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: OpenScreens-iOS-unsigned
+      - name: Publish SideStore release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --title "OpenScreens iOS ${GITHUB_REF_NAME#ios-v}" \
+            --notes "iPhone and iPad build for SideStore and AltStore Classic." \
+            OpenScreens-unsigned.ipa altstore.json icon.png

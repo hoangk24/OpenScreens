@@ -105,6 +105,41 @@ The icon is `Apps/Shared/AppIcon.icon`; after changing it,
 `swift scripts/render-icon.swift` redraws the pictures of it in the
 read-me.
 
+### iPhone and iPad builds from GitHub Actions
+
+Push to `main` for an unsigned IPA, or choose **Build iOS IPA › Run workflow**
+in the fork's **Actions** tab. Download `OpenScreens-unsigned.ipa` from the
+run's **Artifacts** and sign it with your sideloading app.
+
+For updates through SideStore or AltStore Classic, push a tag named
+`ios-v<VERSION>` matching `MARKETING_VERSION` in `Config/Base.xcconfig`.
+The workflow publishes the IPA and its update source in a **public GitHub
+Release**. Add this source once to SideStore or AltStore Classic.
+
+```text
+https://github.com/hoangk24/OpenScreens/releases/latest/download/altstore.json
+```
+
+Install from that source and use **Update** when a new build appears. For
+each release, advance `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`,
+then push a new `ios-v<VERSION>` tag. Keep the bundle ID (default
+`com.hoangk24.openscreens`) and the signing account consistent for updates.
+
+For Apple Developer signing, run the workflow from the default branch.
+Choose `ad-hoc` for a signed IPA for registered devices, or `testflight`
+to upload to App Store Connect. Under **Settings › Secrets and variables ›
+Actions**, add repository variables `IOS_BUNDLE_ID` (an App ID with iCloud
+key-value storage enabled) and `IOS_TEAM_ID`. Add repository secrets
+`APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER` and
+`APP_STORE_CONNECT_KEY_P8` (the full contents of the team API key file).
+The team needs access to certificates, identifiers and profiles and to
+cloud-managed distribution signing.
+
+TestFlight also needs an App Store Connect app record and permission to
+distribute the fork under Apple's terms. See the licence section below.
+When Apple has processed the build and you have distributed it to your
+group, testers can enable **Automatic Updates** in TestFlight.
+
 ## What a change needs
 
 - **One thing per pull request**, described by what it does for the person
